@@ -10,7 +10,7 @@
  */
 
 const DOMAIN = "compit_multi765";
-const VERSION = "1.2.0";
+const VERSION = "1.3.3";
 
 const KEYS = {
   boiler: "boiler_temp",
@@ -26,7 +26,12 @@ const KEYS = {
   burn: "fuel_burn",
   refillAt: "fuel_refill_at",
   emptyAt: "fuel_empty_at",
+  profile: "power_profile",
+  profileAuto: "power_profile_auto",
 };
+
+// Profile mocy: kolor znacznika.
+const PROFILE_COLOR = { mild: "#81c784", normal: "#ffd54f", frost: "#4fc3f7", severe: "#b39ddb", factory: "#ff8a65" };
 
 const T = {
   pl: {
@@ -37,6 +42,8 @@ const T = {
     cold: "WYGASZONY", ash: "POPIELNIK", noDevice: "Nie znaleziono sterownika Compit MULTI 765.",
     feederConfirmOff: "Wyłączyć podajnik? Węgiel przestanie być podawany – kocioł po chwili wygaśnie.",
     feederConfirmOn: "Włączyć z powrotem podawanie węgla?",
+    profile: "PROFIL",
+    profiles: { mild: "ŁAGODNIE", normal: "NORMALNIE", frost: "MRÓZ", severe: "DUŻY MRÓZ", factory: "FABRYCZNY" },
   },
   en: {
     boiler: "BOILER", setpoint: "SETPOINT", auto: "AUTO", weather: "WEATHER", feeder: "FEEDER",
@@ -46,6 +53,8 @@ const T = {
     cold: "OFF", ash: "ASH PAN", noDevice: "No Compit MULTI 765 controller found.",
     feederConfirmOff: "Turn the feeder off? Fuel will stop and the boiler will go out.",
     feederConfirmOn: "Turn the fuel feeder back on?",
+    profile: "PROFILE",
+    profiles: { mild: "MILD", normal: "NORMAL", frost: "FROST", severe: "SEVERE", factory: "FACTORY" },
   },
 };
 
@@ -216,6 +225,17 @@ class CompitBoilerCard extends HTMLElement {
     const tl = this._fmtTime(S("refillAt"));
     const tk = this._fmtTime(S("emptyAt"));
 
+    const info = (ent) => (ent ? `data-act="info" data-entity="${esc(ent)}" class="tap"` : "");
+    // Profil mocy – znacznik pod statusem (tylko gdy encja istnieje, wersja 1.3+).
+    const prof = S("profile")?.state;
+    const profAuto = S("profileAuto")?.state === "on";
+    let profChip = "";
+    if (prof && t.profiles[prof]) {
+      const pc = PROFILE_COLOR[prof] || "#9e9e9e";
+      const ptxt = `${t.profile} ${t.profiles[prof]}${profAuto ? ` · ${t.auto}` : ""}`;
+      const pw = ptxt.length * 7.2 + 24;
+      profChip = `<g ${info(e.profile)}><rect x="${(486 - pw).toFixed(1)}" y="46" width="${pw.toFixed(1)}" height="22" rx="11" fill="${pc}" fill-opacity=".12" stroke="${pc}" stroke-opacity=".5"/><text x="${(486 - pw / 2).toFixed(1)}" y="61" fill="${pc}" font-size="11" font-weight="bold" letter-spacing=".5" text-anchor="middle">${esc(ptxt)}</text></g>`;
+    }
     const ca = pump ? "#ff7043" : hot ? "#ffd54f" : "#757575";
     const stt = pump ? t.heating : hot ? t.hot : t.cold;
     const fcol = fuel < 15 ? "#E53935" : fuel < 25 ? "#ffd54f" : "#81c784";
@@ -223,7 +243,6 @@ class CompitBoilerCard extends HTMLElement {
     const chipW = stt.length * 9.6 + 28;
     const fh = (126 * fuel) / 100;
     const sx = zad == null ? null : 358 + clamp(zad / 90, 0, 1) * 124;
-    const info = (ent) => (ent ? `data-act="info" data-entity="${esc(ent)}" class="tap"` : "");
 
     // Panel prawy – układ zależny od tego, czy są pogodówka i podajnik.
     let y = 234;
@@ -267,6 +286,7 @@ class CompitBoilerCard extends HTMLElement {
 ${subtitle ? `<text x="20" y="50" fill="var(--secondary-text-color,#7d7d7d)" font-size="12">${esc(subtitle)}</text>` : ""}
 <rect x="${486 - chipW}" y="14" width="${chipW}" height="26" rx="13" fill="${ca}" fill-opacity=".14" stroke="${ca}" stroke-opacity=".5"/>
 <text x="${486 - chipW / 2}" y="32" fill="${ca}" font-size="13" font-weight="bold" letter-spacing=".6" text-anchor="middle">${stt}</text>
+${profChip}
 
 <rect x="178" y="66" width="26" height="34" fill="#5a5f63" stroke="#3a3e41"/>
 <rect x="174" y="62" width="34" height="8" rx="2" fill="#6b7175"/>

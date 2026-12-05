@@ -135,6 +135,7 @@ subtitle: Carbo 1 · 25 kW
 | **− / +** przy zadanej | zmienia zadaną o 1 °C; przy włączonym sterowaniu pogodowym przesuwa krzywą grzewczą |
 | **POGODA** | włącza/wyłącza sterowanie pogodowe (widoczne, gdy skonfigurowane) |
 | **PODAJNIK** | włącza/wyłącza pracę z podajnikiem – z potwierdzeniem |
+| **PROFIL** (pod statusem) | aktywny profil mocy i „AUTO”, gdy dobiera go pogoda; kliknięcie otwiera wybór profilu |
 
 Animacje: płomień w wizjerze (mocniejszy przy pracy, słabszy w podtrzymaniu), dym z komina,
 wentylator, ruch szuflady podajnika, przepływ w rurach zasilania i powrotu, poziom węgla w zasobniku.

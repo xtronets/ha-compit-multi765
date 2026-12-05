@@ -57,7 +57,7 @@ class PowerProfiles:
         self.auto = False
         self.last_change: str | None = None
         self.last_reason: str | None = None
-        self._last_auto_ts = 0.0
+        self._auto_forced = False  # po włączeniu automatu pierwsza zmiana bez czekania
         self._samples: deque[tuple[float, float]] = deque()
         self._listeners: list[Callable[[], None]] = []
         self._unsubs: list[Callable[[], None]] = []
@@ -229,7 +229,7 @@ class PowerProfiles:
             )
         self.auto = enabled
         if enabled:
-            self._last_auto_ts = 0.0
+            self._auto_forced = True
         self._save()
         self._notify()
         if enabled:
@@ -255,6 +255,13 @@ class PowerProfiles:
         self._notify()
 
     # ------------------------------------------------------------------ auto
+    def _seconds_since_change(self) -> float:
+        """Czas od ostatniej zmiany profilu – liczony z zapisanej daty, więc przetrwa restart HA."""
+        last = dt_util.parse_datetime(self.last_change) if self.last_change else None
+        if last is None:
+            return float("inf")
+        return (dt_util.now() - last).total_seconds()
+
     async def _async_tick(self, _now: Any = None) -> None:
         t, _ = self.coordinator.weather._read_temp()  # noqa: SLF001
         now = time.monotonic()
@@ -266,12 +273,12 @@ class PowerProfiles:
             avg, span = self._avg_temp()
             if avg is not None and (span >= P_MIN_AVG_SPAN_S or self.active is None):
                 target = self.profile_for(avg, self.active)
-                gap_ok = now - self._last_auto_ts >= P_MIN_SWITCH_GAP_S or self._last_auto_ts == 0.0
+                gap_ok = self._auto_forced or self._seconds_since_change() >= P_MIN_SWITCH_GAP_S
                 if target != self.active and gap_ok:
                     try:
                         await self.async_select(target, f"auto: średnia 6 h {avg:.1f} °C")
                     except HomeAssistantError as err:
                         _LOGGER.warning("Profil mocy: automatyczna zmiana na %s nieudana: %s", target, err)
                     else:
-                        self._last_auto_ts = now
+                        self._auto_forced = False
         self._notify()
