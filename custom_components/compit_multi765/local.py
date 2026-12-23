@@ -165,6 +165,11 @@ class LocalBridge:
         ts = data.get("ts")
         age = time.time() - ts if isinstance(ts, (int, float)) else (1e9 if msg.retain else 0)
         self.status_ts = time.monotonic() - max(age, 0)
+        # Ramka stanu przychodzi co ~20 s prosto ze sterownika – to najświeższa
+        # temperatura zadana (także po zmianie na panelu kotła).
+        setpoint = data.get("setpoint")
+        if isinstance(setpoint, (int, float)) and age < LOCAL_STATUS_MAX_AGE_S:
+            self.params["__tkotzad"] = (int(setpoint), self.status_ts)
         self._notify()
 
     @callback
