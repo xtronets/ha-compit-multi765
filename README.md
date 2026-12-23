@@ -4,6 +4,10 @@ Nieoficjalna integracja Home Assistant dla sterowników kotłów **Compit MULTI 
 podłączonych do chmury **Compit iNext** (bramka iNext). Odczyt pełnego stanu kotła,
 bezpieczny zapis wybranych nastaw oraz opcjonalne **sterowanie pogodowe** liczone w HA.
 
+Razem z aplikacją **[Compit C14 Bridge](https://github.com/xtronets/compit-c14-bridge)** integracja
+działa także **lokalnie**: nastawy trafiają do sterownika w kilkanaście sekund bez chmury,
+a przy awarii iNext kocioł dalej jest widoczny i sterowany z HA (szczegóły: [Most lokalny](#most-lokalny-bez-chmury)).
+
 > ⚠️ Projekt niezależny, niezwiązany z firmą Compit. Używasz na własną odpowiedzialność.
 > Zmiana nastaw kotła na paliwo stałe może wpłynąć na jego pracę i bezpieczeństwo –
 > zawsze kieruj się instrukcją (DTR) swojego kotła.
@@ -33,6 +37,8 @@ zadana z przyciskami −/+, sterowanie pogodowe, podajnik, opał w kg, spalanie 
   Pojemność zasobnika uczy się sama po wpisaniu, ile kg dosypano.
 - **Profile mocy:** 4 gotowe zestawy nastaw PID (łagodnie / normalnie / mróz / duży mróz) i fabryczny z DTR,
   wybór ręczny albo automatyczny wg średniej temperatury zewnętrznej z 6 h.
+- **Most lokalny C14 (opcjonalny):** zapis 16 nastaw i odczyt prosto ze sterownika przez MQTT,
+  praca przy awarii chmury iNext, kropka stanu połączenia na karcie kotła.
 - **Ponowne logowanie** po zmianie hasła, **diagnostyka** bez danych logowania,
   usługa `compit_multi765.dump_parameters`.
 
@@ -136,6 +142,7 @@ subtitle: Carbo 1 · 25 kW
 | **POGODA** | włącza/wyłącza sterowanie pogodowe (widoczne, gdy skonfigurowane) |
 | **PODAJNIK** | włącza/wyłącza pracę z podajnikiem – z potwierdzeniem |
 | **PROFIL** (pod statusem) | aktywny profil mocy i „AUTO”, gdy dobiera go pogoda; kliknięcie otwiera wybór profilu |
+| **Kropka** przy tytule | źródło danych: 🟢 chmura iNext, 🔵 praca lokalna przez most C14 (chmura niedostępna), 🔴 brak połączenia; kliknięcie otwiera szczegóły |
 
 Animacje: płomień w wizjerze (mocniejszy przy pracy, słabszy w podtrzymaniu), dym z komina,
 wentylator, ruch szuflady podajnika, przepływ w rurach zasilania i powrotu, poziom węgla w zasobniku.
@@ -180,26 +187,54 @@ i parametru **„Pojemność zasobnika” (minuty)**. Integracja dokłada do teg
 
 ## Most lokalny (bez chmury)
 
-Od wersji 1.4.0 integracja współpracuje z aplikacją [Compit C14 Bridge](https://github.com/xtronets/compit-c14-bridge) –
-lokalnym pośrednikiem między modułem CPT-LAN a chmurą iNext. Gdy most działa (MQTT), integracja:
+Moduł internetowy Compit (CPT-LAN) rozmawia z chmurą iNext prostym protokołem TCP. Aplikacja
+**[Compit C14 Bridge](https://github.com/xtronets/compit-c14-bridge)** staje pomiędzy nimi: przekazuje ruch do chmury
+(aplikacja Compit działa jak dotąd), publikuje odczyty w MQTT i wstrzykuje zapisy z HA. Gdy chmura nie odpowiada,
+sama obsługuje moduł jak serwer iNext.
 
-- **zapisuje przez niego** parametry potwierdzone zapisem (na razie temperatura zadana kotła i czas pracy
-  wentylatora 1 w podtrzymaniu) – zmiana trafia do sterownika w kilkanaście sekund, bez chmury;
-  jeśli most nie potwierdzi zapisu w 2 min, integracja ponawia go przez chmurę,
-- **bierze świeże wartości wprost ze sterownika** – zapisane nastawy nie „wracają” do starej wartości z chmury,
-- **działa dalej, gdy iNext nie odpowiada** – encje zostają dostępne na danych z mostu
-  (temperatury w pełnych stopniach z ramki stanu), a zapisy idą lokalnie.
+Od wersji 1.4 integracja korzysta z mostu automatycznie:
 
-Pozostałe parametry zapisuje nadal chmura. Most włącza się i wyłącza w *Konfiguruj* integracji
-(„Używaj lokalnego mostu C14”, prefiks MQTT jak w aplikacji, domyślnie `compit_c14`). Źródło danych
-(`cloud`, `cloud+local`, `local`) i stan mostu widać w atrybutach sensora *Parametry sterownika* oraz w diagnostyce.
+- **Zapis lokalny** – nastawy potwierdzone zapisem trafiają do sterownika w ~15–45 s, bez chmury.
+  Jeśli most nie potwierdzi zapisu w 2 min, integracja ponawia go przez chmurę.
+- **Świeże wartości ze sterownika** – odczyty z mostu wygrywają z kopią w chmurze; temperatura zadana
+  przychodzi co ~20 s w ramce stanu, więc widać też zmiany zrobione na panelu kotła.
+- **Praca przy awarii iNext** – encje zostają dostępne na danych z mostu (temperatury w pełnych stopniach),
+  a sterowanie pogodowe, profile mocy i wyłączanie podajnika działają dalej.
 
-Uwaga: przy starcie Home Assistant integracja nadal potrzebuje chmury (zakresy i opisy parametrów).
+Parametry zapisywane lokalnie (rejestry potwierdzone zapisem z iNext):
+
+| Grupa | Parametry |
+|---|---|
+| Kocioł | temperatura zadana, temperatura powrotu MIN, histereza, przejście w podtrzymanie, praca z podajnikiem |
+| PID | obroty wentylatora 1 i 2 (moc MAX / MIN), czas cyklu (moc MAX / MIN) |
+| Podtrzymanie | obroty wentylatora 1 i 2, czas pracy wentylatora 1 i 2, czas cyklu |
+
+Pozostałe (np. pojemność zasobnika) zapisuje chmura.
+
+### Uruchomienie
+
+1. **Ustawienia → Aplikacje → Sklep → ⋮ → Repozytoria** → dodaj `https://github.com/xtronets/compit-c14-bridge`,
+   zainstaluj i uruchom **Compit C14 Bridge** (wymaga Mosquitto).
+2. W routerze dodaj statyczny wpis DNS `langatesaccess.compit.pl` → adres Home Assistanta, np. MikroTik:
+   `/ip dns static add name=langatesaccess.compit.pl address=<IP HA> ttl=1m`
+3. Po minucie w HA pojawi się urządzenie **Compit lokalny (C14)**, a kropka na karcie kotła zostanie zielona.
+
+Wycofanie: usuń wpis DNS – moduł po minucie wraca bezpośrednio do chmury.
+
+Most włącza się i wyłącza w *Konfiguruj* integracji („Używaj lokalnego mostu C14”, prefiks MQTT jak w aplikacji,
+domyślnie `compit_c14`). Źródło danych (`cloud`, `cloud+local`, `local`) i stan mostu widać w atrybutach sensora
+*Parametry sterownika* oraz w diagnostyce.
+
+Sprawdzone na żywym kotle: zablokowanie chmury na routerze → po ~1 min most przechodzi w tryb lokalny,
+integracja po ~2 min pracuje na danych z mostu, a zapisy temperatury zadanej są potwierdzane przez sterownik
+w niecałe 45 s; po zdjęciu blokady wszystko samo wraca do chmury.
+
+Uwaga: przy starcie Home Assistanta integracja nadal potrzebuje chmury (zakresy i opisy parametrów).
 
 ## Uwagi techniczne
 
 - Odczyt podstawowy co 2 min (API mobilne iNext), pełny stan co 10 min (panel WWW iNext).
-- Zmiana nastawy trafia do sterownika przez chmurę z opóźnieniem ok. 1–2 min.
+- Zmiana nastawy trafia do sterownika przez chmurę z opóźnieniem ok. 1–2 min, przez most lokalny w ~15–45 s.
 - Testowane na: Compit MULTI 765G + kocioł Kotrem Carbo 1 (podajnik szufladowy, ekogroszek).
   Inne sterowniki iNext mogą mieć inne kody parametrów – zgłoś zrzut z usługi
   `dump_parameters` w Issues.
