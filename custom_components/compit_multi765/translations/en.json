@@ -263,13 +263,17 @@
           "weather_outdoor": "Outdoor temperature (sensor or weather)",
           "weather_fallback": "Fallback source (optional)",
           "weather_setback": "Setback entity – schedule, input_boolean… (optional)",
-          "weather_climates": "Thermostats for demand correction (optional)"
+          "weather_climates": "Thermostats for demand correction (optional)",
+          "local_enabled": "Use local C14 bridge (MQTT)",
+          "local_prefix": "Bridge MQTT prefix"
         },
         "data_description": {
           "weather_outdoor": "Used for the heating curve. °F values are converted to °C.",
           "weather_fallback": "Used when the main source is unavailable.",
           "weather_setback": "While this entity is 'on' the setpoint is lowered by the 'Scheduled setback' value.",
-          "weather_climates": "Counts entities with hvac_action = heating. Empty = correction off."
+          "weather_climates": "Counts entities with hvac_action = heating. Empty = correction off.",
+          "local_enabled": "When the “Compit C14 Bridge” app is running, parameters confirmed by write go through it (no cloud), and the integration keeps working on controller data if iNext is down.",
+          "local_prefix": "Same as “mqtt_prefix” in the bridge app (default compit_c14)."
         }
       }
     }

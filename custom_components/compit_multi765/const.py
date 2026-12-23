@@ -52,6 +52,14 @@ WRITE_HOLD_S = 300
 # zlecamy ją sami co godzinę (i po każdym zapisie parametru spoza stanu podstawowego).
 CONTROLLER_READ_INTERVAL_S = 3600
 
+# ---------------------------------------------------------------- v1.4 most lokalny (MQTT)
+CONF_LOCAL_ENABLED = "local_enabled"
+CONF_LOCAL_PREFIX = "local_prefix"
+DEFAULT_LOCAL_PREFIX = "compit_c14"
+LOCAL_STATUS_MAX_AGE_S = 180  # most uznajemy za działający, gdy ramka stanu ma < 3 min
+LOCAL_PARAM_MAX_AGE_S = 900  # odczyt ze sterownika wygrywa z chmurą przez 15 min
+LOCAL_WRITE_TIMEOUT_S = 120  # na potwierdzenie zapisu czekamy najwyżej 2 min
+
 # ---------------------------------------------------------------- v0.3 pogodówka
 CONF_W_OUTDOOR = "weather_outdoor"
 CONF_W_FALLBACK = "weather_fallback"

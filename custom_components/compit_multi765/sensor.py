@@ -115,6 +115,8 @@ class CompitParamsSensor(CompitEntity, SensorEntity):
             "last_connected_at": data.get("last_connected_at"),
             "last_full_update_at": data.get("last_full_update_at"),
             "full_mode": data.get("full_mode"),
+            "source": data.get("source"),
+            "local_bridge": data.get("local_bridge"),
             "errors": data.get("errors"),
             "writable_count": sum(1 for p in self._params if p.get("write")),
             "params": {

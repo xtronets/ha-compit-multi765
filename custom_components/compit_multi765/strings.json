@@ -263,13 +263,17 @@
           "weather_outdoor": "Temperatura zewnętrzna (czujnik lub pogoda)",
           "weather_fallback": "Źródło zapasowe (opcjonalnie)",
           "weather_setback": "Encja obniżenia – harmonogram, input_boolean itp. (opcjonalnie)",
-          "weather_climates": "Termostaty do korekty od odbioru ciepła (opcjonalnie)"
+          "weather_climates": "Termostaty do korekty od odbioru ciepła (opcjonalnie)",
+          "local_enabled": "Używaj lokalnego mostu C14 (MQTT)",
+          "local_prefix": "Prefiks MQTT mostu"
         },
         "data_description": {
           "weather_outdoor": "Używane do krzywej grzewczej. Wartości w °F są przeliczane na °C.",
           "weather_fallback": "Używane, gdy główne źródło jest niedostępne.",
           "weather_setback": "Gdy ta encja ma stan „on”, zadana jest obniżana o nastawę „Obniżenie wg harmonogramu”.",
-          "weather_climates": "Liczy się atrybut hvac_action = heating. Puste = korekta wyłączona."
+          "weather_climates": "Liczy się atrybut hvac_action = heating. Puste = korekta wyłączona.",
+          "local_enabled": "Gdy działa aplikacja „Compit C14 Bridge”, parametry potwierdzone zapisem są zmieniane przez nią (bez chmury), a przy awarii iNext integracja pracuje na danych ze sterownika.",
+          "local_prefix": "Taki sam jak „mqtt_prefix” w aplikacji mostu (domyślnie compit_c14)."
         }
       }
     }

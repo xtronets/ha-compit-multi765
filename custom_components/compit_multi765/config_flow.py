@@ -17,6 +17,9 @@ from .api import CompitApi, CompitAuthError, CompitConnectionError, CompitError
 from .const import (
     CONF_DEVICE_ID,
     CONF_DEVICE_LABEL,
+    CONF_LOCAL_ENABLED,
+    CONF_LOCAL_PREFIX,
+    DEFAULT_LOCAL_PREFIX,
     CONF_W_CLIMATES,
     CONF_W_FALLBACK,
     CONF_W_OUTDOOR,
@@ -174,6 +177,12 @@ class CompitOptionsFlow(OptionsFlow):
                 vol.Optional(CONF_W_CLIMATES, description=sugg(CONF_W_CLIMATES)): selector.EntitySelector(
                     selector.EntitySelectorConfig(domain="climate", multiple=True)
                 ),
+                vol.Required(
+                    CONF_LOCAL_ENABLED, default=cur.get(CONF_LOCAL_ENABLED, True)
+                ): selector.BooleanSelector(),
+                vol.Optional(
+                    CONF_LOCAL_PREFIX, default=cur.get(CONF_LOCAL_PREFIX) or DEFAULT_LOCAL_PREFIX
+                ): selector.TextSelector(),
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema)

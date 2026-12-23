@@ -25,6 +25,8 @@ async def async_get_config_entry_diagnostics(
             "options": dict(entry.options),
         },
         "full_mode": data.get("full_mode"),
+        "source": data.get("source"),
+        "local_bridge": data.get("local_bridge"),
         "last_full_update_at": data.get("last_full_update_at"),
         "params": {
             p.get("code"): {

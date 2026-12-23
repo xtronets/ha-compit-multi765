@@ -178,6 +178,24 @@ i parametru **„Pojemność zasobnika” (minuty)**. Integracja dokłada do teg
 - Zmieniaj o 5–10 % i obserwuj przez pełny cykl zasobnika. Dopiero gdy sterownik
   trafia w „pusty”, kalibracja kg w HA ma sens.
 
+## Most lokalny (bez chmury)
+
+Od wersji 1.4.0 integracja współpracuje z aplikacją [Compit C14 Bridge](https://github.com/xtronets/compit-c14-bridge) –
+lokalnym pośrednikiem między modułem CPT-LAN a chmurą iNext. Gdy most działa (MQTT), integracja:
+
+- **zapisuje przez niego** parametry potwierdzone zapisem (na razie temperatura zadana kotła i czas pracy
+  wentylatora 1 w podtrzymaniu) – zmiana trafia do sterownika w kilkanaście sekund, bez chmury;
+  jeśli most nie potwierdzi zapisu w 2 min, integracja ponawia go przez chmurę,
+- **bierze świeże wartości wprost ze sterownika** – zapisane nastawy nie „wracają” do starej wartości z chmury,
+- **działa dalej, gdy iNext nie odpowiada** – encje zostają dostępne na danych z mostu
+  (temperatury w pełnych stopniach z ramki stanu), a zapisy idą lokalnie.
+
+Pozostałe parametry zapisuje nadal chmura. Most włącza się i wyłącza w *Konfiguruj* integracji
+(„Używaj lokalnego mostu C14”, prefiks MQTT jak w aplikacji, domyślnie `compit_c14`). Źródło danych
+(`cloud`, `cloud+local`, `local`) i stan mostu widać w atrybutach sensora *Parametry sterownika* oraz w diagnostyce.
+
+Uwaga: przy starcie Home Assistant integracja nadal potrzebuje chmury (zakresy i opisy parametrów).
+
 ## Uwagi techniczne
 
 - Odczyt podstawowy co 2 min (API mobilne iNext), pełny stan co 10 min (panel WWW iNext).

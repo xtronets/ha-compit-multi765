@@ -1,8 +1,10 @@
 """Compit MULTI 765 (iNext) – odczyt, bezpieczny zapis nastaw i sterowanie pogodowe.
 
-Ta wersja niczego nie zapisuje do sterownika. Pobiera pełny stan urządzenia
-z API mobilnego iNext co 2 minuty i udostępnia go jako jeden sensor
-diagnostyczny oraz usługę zrzutu do pliku /config/compit_multi765_dump.json.
+Stan pochodzi z chmury iNext (API mobilne co 2 min, pełny stan co 10 min).
+Jeśli działa lokalny most „Compit C14 Bridge” (MQTT), integracja dodatkowo:
+  * bierze świeże wartości wprost ze sterownika,
+  * zapisuje przez niego parametry potwierdzone zapisem (szybciej, bez chmury),
+  * działa dalej na danych lokalnych, gdy chmura iNext nie odpowiada.
 """
 
 from __future__ import annotations
@@ -40,6 +42,9 @@ from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from .api import CompitApi, CompitAuthError, CompitError
 from .const import (
     CONF_DEVICE_ID,
+    CONF_LOCAL_ENABLED,
+    CONF_LOCAL_PREFIX,
+    DEFAULT_LOCAL_PREFIX,
     DOMAIN,
     DUMP_FILENAME,
     FULL_READ_WAIT_S,
@@ -53,6 +58,7 @@ from .const import (
     SCAN_INTERVAL_SECONDS,
 )
 from .fuel import FuelTracker
+from .local import LocalBridge
 from .power import PowerProfiles
 from .weather import WeatherControl
 from .web import CompitFullState
@@ -94,6 +100,9 @@ class CompitCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._base_codes: set[str] = set()
         self._pending: dict[str, tuple[Any, float]] = {}
         self._last_ctrl_read: float = 0.0
+        self.local: LocalBridge | None = None
+        self._cloud: dict[str, Any] | None = None  # ostatni stan z chmury (bez nakładek)
+        self.cloud_ok = True
 
     async def _async_update_data(self) -> dict[str, Any]:
         try:
@@ -101,7 +110,18 @@ class CompitCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except CompitAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except CompitError as err:
+            if self._cloud is not None and self.local is not None and self.local.active:
+                if self.cloud_ok:
+                    _LOGGER.warning(
+                        "Compit MULTI765: chmura iNext nie odpowiada (%s) – praca na danych z mostu lokalnego",
+                        err,
+                    )
+                self.cloud_ok = False
+                return self._compose()
             raise UpdateFailed(str(err)) from err
+        if not self.cloud_ok:
+            _LOGGER.warning("Compit MULTI765: chmura iNext znów odpowiada")
+        self.cloud_ok = True
 
         if self.full is not None and (
             self._force_full or time.monotonic() - self._full_ts > FULL_STATE_INTERVAL_S
@@ -123,14 +143,46 @@ class CompitCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         merged = dict(self._full_params)
         for p in base:  # stan podstawowy jest świeższy – nadpisuje kopię pełną
             merged[p["code"]] = p
-        self._apply_pending(merged)
-        self._maybe_controller_read()
-        return {
+        self._cloud = {
             **state,
             **self._full_meta,
             "full_mode": self.full.mode if self.full else None,
             "params": list(merged.values()),
         }
+        self._maybe_controller_read()
+        return self._compose()
+
+    def _compose(self) -> dict[str, Any]:
+        """Stan z chmury + świeże odczyty z mostu lokalnego + świeżo zapisane wartości."""
+        cloud = self._cloud or {}
+        merged = {p["code"]: dict(p) for p in cloud.get("params", []) if p and "code" in p}
+        local = self.local
+        source = "cloud" if self.cloud_ok else "local"
+        if local is not None:
+            overlay = local.fresh_params()
+            if not self.cloud_ok:
+                # bez chmury temperatury bierzemy z ramki stanu (pełne stopnie)
+                overlay = {**local.status_params(), **overlay}
+            for code, value in overlay.items():
+                if code in merged:
+                    merged[code]["value"] = value
+            if overlay and self.cloud_ok:
+                source = "cloud+local"
+        self._apply_pending(merged)
+        return {
+            **cloud,
+            "source": source,
+            "local_bridge": local.diagnostics() if local is not None else None,
+            "params": list(merged.values()),
+        }
+
+    @callback
+    def _local_updated(self) -> None:
+        """Nowe dane z mostu – przeliczamy stan bez ruszania harmonogramu odpytywania chmury."""
+        if self._cloud is None:
+            return
+        self.data = self._compose()
+        self.async_update_listeners()
 
     def _apply_pending(self, merged: dict[str, dict[str, Any]]) -> None:
         """Świeżo zapisane wartości wygrywają z nieaktualną kopią w chmurze."""
@@ -229,12 +281,54 @@ class CompitCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise HomeAssistantError("Obroty went. 2 Pmin muszą być niższe niż Pmax (DTR)")
 
     async def async_write(self, code: str, value: float) -> None:
-        """Bezpieczny zapis: walidacja → PUT → lokalna aktualizacja → odświeżenie po chwili."""
+        """Bezpieczny zapis: walidacja → most lokalny albo chmura → odświeżenie po chwili."""
         value = int(round(value))
         self._validate(code, value)
         if self.value(code) == value:
             return
         old = self.value(code)
+        if self.local is not None and self.local.can_write(code):
+            self._pending[code] = (value, time.monotonic())
+            self._announce_write(code, old, value)
+            self.hass.async_create_background_task(
+                self._async_local_write(code, value), f"{DOMAIN}_local_write_{code}"
+            )
+            return
+        await self._async_cloud_write(code, value, old)
+
+    async def _async_local_write(self, code: str, value: int) -> None:
+        """Zapis przez most (potwierdzenie w ciągu ~20–60 s); przy porażce – chmura."""
+        if await self.local.async_write(code, value):
+            if code not in self._base_codes and self.full is not None and self.cloud_ok:
+                # kopia pełnego stanu w chmurze dowie się o zmianie po odczycie ze sterownika
+                self._last_ctrl_read = time.monotonic()
+                await self._async_quiet_controller_read()
+            self._local_updated()
+            return
+        if not self.cloud_ok:
+            self._pending.pop(code, None)
+            _LOGGER.error("Compit MULTI765: zapis %s = %s nieudany (most i chmura)", code, value)
+            self._local_updated()
+            return
+        _LOGGER.warning("Compit MULTI765: %s = %s – ponawiam przez chmurę", code, value)
+        try:
+            await self._async_cloud_write(code, value, None, announce=False)
+        except HomeAssistantError as err:
+            self._pending.pop(code, None)
+            _LOGGER.error("Compit MULTI765: zapis %s = %s nieudany: %s", code, value, err)
+            await self.async_request_refresh()
+
+    def _announce_write(self, code: str, old: Any, value: int) -> None:
+        self.hass.bus.async_fire(
+            f"{DOMAIN}_parameter_set",
+            {"device_id": self.device_id, "code": code, "old": old, "new": value},
+        )
+        p = self.param(code)
+        if p is not None:
+            p["value"] = value
+        self.async_update_listeners()
+
+    async def _async_cloud_write(self, code: str, value: int, old: Any, announce: bool = True) -> None:
         try:
             if code in self._base_codes or self.full is None:
                 await self.api.set_parameter(self.device_id, code, value)
@@ -250,14 +344,8 @@ class CompitCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._async_quiet_controller_read(), f"{DOMAIN}_controller_read"
             )
 
-        self.hass.bus.async_fire(
-            f"{DOMAIN}_parameter_set",
-            {"device_id": self.device_id, "code": code, "old": old, "new": value},
-        )
-        p = self.param(code)
-        if p is not None:
-            p["value"] = value
-        self.async_set_updated_data(self.data)
+        if announce:
+            self._announce_write(code, old, value)
 
         for delay in REFRESH_AFTER_WRITE_S:
             async_call_later(self.hass, delay, self._delayed_refresh)
@@ -317,6 +405,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         full = None
 
     coordinator = CompitCoordinator(hass, api, device_id, full)
+    if entry.options.get(CONF_LOCAL_ENABLED, True):
+        coordinator.local = LocalBridge(
+            hass,
+            entry.options.get(CONF_LOCAL_PREFIX) or DEFAULT_LOCAL_PREFIX,
+            coordinator._local_updated,
+        )
+        await coordinator.local.async_start()
+        entry.async_on_unload(coordinator.local.async_stop)
     await coordinator.async_config_entry_first_refresh()
     coordinator.weather = WeatherControl(hass, coordinator, dict(entry.options))
     coordinator.fuel = FuelTracker(hass, coordinator, entry.entry_id)
