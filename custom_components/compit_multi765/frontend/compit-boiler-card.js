@@ -28,7 +28,11 @@ const KEYS = {
   emptyAt: "fuel_empty_at",
   profile: "power_profile",
   profileAuto: "power_profile_auto",
+  params: "parameters",
 };
+
+// Kropka przy tytule: źródło danych sterownika.
+const LINK_COLOR = { cloud: "#81c784", local: "#4fc3f7", none: "#E53935" };
 
 // Profile mocy: kolor znacznika.
 const PROFILE_COLOR = { mild: "#81c784", normal: "#ffd54f", frost: "#4fc3f7", severe: "#b39ddb", factory: "#ff8a65" };
@@ -43,6 +47,7 @@ const T = {
     feederConfirmOff: "Wyłączyć podajnik? Węgiel przestanie być podawany – kocioł po chwili wygaśnie.",
     feederConfirmOn: "Włączyć z powrotem podawanie węgla?",
     profile: "PROFIL",
+    link: { cloud: "Połączenie z chmurą iNext", local: "Praca lokalna przez most C14 (chmura niedostępna)", none: "Brak połączenia ze sterownikiem" },
     profiles: { mild: "ŁAGODNIE", normal: "NORMALNIE", frost: "MRÓZ", severe: "DUŻY MRÓZ", factory: "FABRYCZNY" },
   },
   en: {
@@ -54,6 +59,7 @@ const T = {
     feederConfirmOff: "Turn the feeder off? Fuel will stop and the boiler will go out.",
     feederConfirmOn: "Turn the fuel feeder back on?",
     profile: "PROFILE",
+    link: { cloud: "Connected to iNext cloud", local: "Running locally via C14 bridge (cloud unavailable)", none: "No connection to the controller" },
     profiles: { mild: "MILD", normal: "NORMAL", frost: "FROST", severe: "SEVERE", factory: "FACTORY" },
   },
 };
@@ -195,7 +201,11 @@ class CompitBoilerCard extends HTMLElement {
     const S = (k) => (e[k] ? this._hass.states[e[k]] : undefined);
 
     // Odśwież tylko gdy zmienił się któryś stan – inaczej animacje by się restartowały.
-    const key = [devId, lang, JSON.stringify(this._config), ...Object.keys(KEYS).map((k) => S(k)?.last_updated)].join("|");
+    // Źródło danych: zielona kropka = chmura, niebieska = tylko most lokalny, czerwona = brak.
+    const ps = S("params");
+    const src = !ps || ["unavailable", "unknown"].includes(ps.state) ? "none" : ps.attributes?.source === "local" ? "local" : "cloud";
+    // Sensor parametrów zmienia atrybuty co chwilę – do klucza bierzemy tylko źródło.
+    const key = [devId, lang, src, JSON.stringify(this._config), ...Object.keys(KEYS).filter((k) => k !== "params").map((k) => S(k)?.last_updated)].join("|");
     if (key === this._key) return;
     this._key = key;
 
@@ -282,7 +292,11 @@ class CompitBoilerCard extends HTMLElement {
 <clipPath id="winclip"><rect x="88" y="296" width="96" height="40" rx="6"/></clipPath>
 </defs>
 
-<text x="20" y="30" fill="var(--primary-text-color,#e0e0e0)" font-size="19" font-weight="bold">${esc(title)}</text>
+<text x="20" y="30" fill="var(--primary-text-color,#e0e0e0)" font-size="19" font-weight="bold">${esc(title)}${
+  e.params
+    ? `<tspan dx="10" dy="-2" font-size="15" fill="${LINK_COLOR[src]}" data-act="info" data-entity="${esc(e.params)}" class="tap"><title>${esc(t.link[src])}</title>●</tspan>`
+    : ""
+}</text>
 ${subtitle ? `<text x="20" y="50" fill="var(--secondary-text-color,#7d7d7d)" font-size="12">${esc(subtitle)}</text>` : ""}
 <rect x="${486 - chipW}" y="14" width="${chipW}" height="26" rx="13" fill="${ca}" fill-opacity=".14" stroke="${ca}" stroke-opacity=".5"/>
 <text x="${486 - chipW / 2}" y="32" fill="${ca}" font-size="13" font-weight="bold" letter-spacing=".6" text-anchor="middle">${stt}</text>
