@@ -10,7 +10,7 @@
  */
 
 const DOMAIN = "compit_multi765";
-const VERSION = "1.3.3";
+const VERSION = "1.4.3";
 
 const KEYS = {
   boiler: "boiler_temp",
@@ -30,6 +30,9 @@ const KEYS = {
   profileAuto: "power_profile_auto",
   params: "parameters",
 };
+
+// Ile ms po ostatnim kliknięciu −/+ wysłać nastawę.
+const STEP_DELAY_MS = 1500;
 
 // Kropka przy tytule: źródło danych sterownika.
 const LINK_COLOR = { cloud: "#81c784", local: "#4fc3f7", none: "#E53935" };
@@ -141,18 +144,41 @@ class CompitBoilerCard extends HTMLElement {
     }
   }
 
-  async _step(delta) {
+  // Kliknięcia −/+ zbieramy w buforze; do sterownika idzie jedna wartość
+  // dopiero po STEP_DELAY_MS bez kolejnego kliknięcia.
+  _step(delta) {
     const e = this._ents;
     const wc = e.weather && this._hass.states[e.weather]?.state === "on";
-    if (wc && e.at0) {
-      const s = this._hass.states[e.at0];
-      const v = clamp((num(s) ?? 62) + delta, s?.attributes?.min ?? 50, s?.attributes?.max ?? 75);
-      await this._call("number", "set_value", { entity_id: e.at0, value: v });
-      await this._call("switch", "turn_on", { entity_id: e.weather }); // wymusza przeliczenie i zapis
-    } else if (e.setpoint) {
-      const s = this._hass.states[e.setpoint];
-      const v = clamp((num(s) ?? 60) + delta, s?.attributes?.min ?? 55, s?.attributes?.max ?? 80);
-      await this._call("number", "set_value", { entity_id: e.setpoint, value: v });
+    const kind = wc && e.at0 ? "at0" : e.setpoint ? "sp" : null;
+    if (!kind) return;
+    const ent = kind === "at0" ? e.at0 : e.setpoint;
+    const s = this._hass.states[ent];
+    const cur = num(s) ?? (kind === "at0" ? 62 : 60);
+    const base = this._buf?.kind === kind ? this._buf.value : cur;
+    const lo = s?.attributes?.min ?? (kind === "at0" ? 50 : 55);
+    const hi = s?.attributes?.max ?? (kind === "at0" ? 75 : 80);
+    const value = clamp(base + delta, lo, hi);
+    clearTimeout(this._buf?.timer);
+    this._buf = { kind, value, from: cur, timer: setTimeout(() => this._flush(), STEP_DELAY_MS) };
+    this._render();
+  }
+
+  async _flush() {
+    const b = this._buf;
+    if (!b) return;
+    const e = this._ents;
+    try {
+      if (b.value !== b.from) {
+        if (b.kind === "at0") {
+          await this._call("number", "set_value", { entity_id: e.at0, value: b.value });
+          await this._call("switch", "turn_on", { entity_id: e.weather }); // wymusza przeliczenie i zapis
+        } else {
+          await this._call("number", "set_value", { entity_id: e.setpoint, value: b.value });
+        }
+      }
+    } finally {
+      if (this._buf === b) this._buf = null;
+      this._render();
     }
   }
 
@@ -205,7 +231,8 @@ class CompitBoilerCard extends HTMLElement {
     const ps = S("params");
     const src = !ps || ["unavailable", "unknown"].includes(ps.state) ? "none" : ps.attributes?.source === "local" ? "local" : "cloud";
     // Sensor parametrów zmienia atrybuty co chwilę – do klucza bierzemy tylko źródło.
-    const key = [devId, lang, src, JSON.stringify(this._config), ...Object.keys(KEYS).filter((k) => k !== "params").map((k) => S(k)?.last_updated)].join("|");
+    const buf = this._buf;
+    const key = [devId, lang, src, buf ? `${buf.kind}:${buf.value}` : "", JSON.stringify(this._config), ...Object.keys(KEYS).filter((k) => k !== "params").map((k) => S(k)?.last_updated)].join("|");
     if (key === this._key) return;
     this._key = key;
 
@@ -219,7 +246,9 @@ class CompitBoilerCard extends HTMLElement {
     const subtitle = this._config.subtitle ?? "";
     const k = num(S("boiler")) ?? 0;
     const rr = num(S("ret")) ?? 0;
-    const zad = num(S("setpoint"));
+    const zadReal = num(S("setpoint"));
+    // Podczas zbierania kliknięć pokazujemy wartość docelową (przy pogodówce: zadana przesunięta o zmianę krzywej).
+    const zad = buf && zadReal != null ? (buf.kind === "sp" ? buf.value : zadReal + (buf.value - buf.from)) : zadReal;
     const fuel = clamp(num(S("fuelPct")) ?? 0, 0, 100);
     const pump = S("pump")?.state === "on";
     const hot = pump || k >= 35;
@@ -373,7 +402,7 @@ ${sx != null ? `<line x1="${sx.toFixed(1)}" y1="142" x2="${sx.toFixed(1)}" y2="1
 
 <text x="358" y="184" fill="${wc ? "#81c784" : "#9e9e9e"}" font-size="11" letter-spacing=".8">${t.setpoint}${wc ? ` · ${t.auto}` : ""}</text>
 <g data-act="minus" class="tap"><circle cx="372" cy="208" r="14" fill="#fff" fill-opacity=".06" stroke="#fff" stroke-opacity=".25"/><text x="372" y="214" fill="#e0e0e0" font-size="20" font-weight="bold" text-anchor="middle">−</text></g>
-<text x="420" y="216" fill="${wc ? "#81c784" : "#e0e0e0"}" font-size="24" font-weight="bold" text-anchor="middle" ${info(e.setpoint)}>${zad == null ? "–" : Math.round(zad)}°</text>
+<text x="420" y="216" fill="${buf ? "#ffb74d" : wc ? "#81c784" : "#e0e0e0"}" font-size="24" font-weight="bold" text-anchor="middle" ${info(e.setpoint)}>${zad == null ? "–" : Math.round(zad)}°${buf ? `<animate attributeName="opacity" values="1;.45;1" dur="1s" repeatCount="indefinite"/>` : ""}</text>
 <g data-act="plus" class="tap"><circle cx="468" cy="208" r="14" fill="#fff" fill-opacity=".06" stroke="#fff" stroke-opacity=".25"/><text x="468" y="214" fill="#e0e0e0" font-size="20" font-weight="bold" text-anchor="middle">+</text></g>
 
 ${pills}

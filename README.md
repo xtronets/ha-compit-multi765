@@ -138,7 +138,7 @@ subtitle: Carbo 1 · 25 kW
 | Element karty | Działanie |
 |---|---|
 | Kocioł, temperatury, opał, powrót | otwiera historię danej encji |
-| **− / +** przy zadanej | zmienia zadaną o 1 °C; przy włączonym sterowaniu pogodowym przesuwa krzywą grzewczą |
+| **− / +** przy zadanej | zmienia zadaną o 1 °C; przy włączonym sterowaniu pogodowym przesuwa krzywą grzewczą. Kliknięcia są zbierane – wartość miga na pomarańczowo, a do sterownika idzie jedna nastawa 1,5 s po ostatnim kliknięciu |
 | **POGODA** | włącza/wyłącza sterowanie pogodowe (widoczne, gdy skonfigurowane) |
 | **PODAJNIK** | włącza/wyłącza pracę z podajnikiem – z potwierdzeniem |
 | **PROFIL** (pod statusem) | aktywny profil mocy i „AUTO”, gdy dobiera go pogoda; kliknięcie otwiera wybór profilu |
