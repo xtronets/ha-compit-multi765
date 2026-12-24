@@ -17,7 +17,7 @@
     "custom_components.compit_multi765"
   ],
   "requirements": [],
-  "version": "1.4.3",
+  "version": "1.4.4",
   "after_dependencies": [
     "mqtt"
   ]

@@ -10,7 +10,7 @@
  */
 
 const DOMAIN = "compit_multi765";
-const VERSION = "1.4.3";
+const VERSION = "1.4.4";
 
 const KEYS = {
   boiler: "boiler_temp",
@@ -237,7 +237,7 @@ class CompitBoilerCard extends HTMLElement {
     this._key = key;
 
     if (!devId || !e.boiler) {
-      this.shadowRoot.innerHTML = `<ha-card><div style="padding:16px">${esc(t.noDevice)}</div></ha-card>`;
+      this._card().innerHTML = `<div style="padding:16px">${esc(t.noDevice)}</div>`;
       return;
     }
 
@@ -431,14 +431,24 @@ ${e.emptyAt ? `<text x="358" y="468" fill="#9e9e9e" font-size="12">${t.empty}</t
 </g>
 </svg>`;
 
-    this.shadowRoot.innerHTML = `
-<style>
+    this._card().innerHTML = svg;
+  }
+
+  // <ha-card> i <style> powstają raz; przy odświeżeniu zmienia się tylko zawartość karty.
+  // Dzięki temu styl wstrzyknięty przez card-mod (tło, zaokrąglenia) nie znika po chwili.
+  _card() {
+    let card = this.shadowRoot.querySelector("ha-card");
+    if (!card) {
+      const style = document.createElement("style");
+      style.textContent = `
   ha-card { overflow: hidden; }
   svg { display: block; width: 100%; height: auto; font-family: var(--ha-font-family-body, Roboto, Arial, sans-serif); }
   .tap { cursor: pointer; }
-  .tap:hover { filter: brightness(1.15); }
-</style>
-<ha-card>${svg}</ha-card>`;
+  .tap:hover { filter: brightness(1.15); }`;
+      card = document.createElement("ha-card");
+      this.shadowRoot.append(style, card);
+    }
+    return card;
   }
 }
 
